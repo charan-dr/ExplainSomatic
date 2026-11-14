@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & Cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Staging & Temporary Archives
+_staging*/
+*.zip
+*.tar.gz
+
+# Node & Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.npm
+npm-debug.log*
+
+# Database & Runtime Data
+data/uploads/*
+!data/uploads/.gitkeep
+data/outputs/*
+!data/outputs/.gitkeep
+data/*.db
+data/*.db-wal
+data/*.db-shm
+
+# Checkpoints (Do not commit patient data or large checkpoints to public git)
+*.h5
+*.bam
+*.bai
+*.fa
+*.fai
+
+# Environment & Secrets
+.env
+.env.local
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+# ExplainSomatic -- dependencies
+#
+# Objectives 1 and 2 (candidate_generation.py, real_data.py, models.py,
+# losses.py, train_production.py, repair_vaf.py, gradcam.py) need:
+torch>=2.1
+pysam>=0.22
+h5py>=3.9
+numpy>=1.24
+
+# Objective 3 additionally needs (allele_resolver.py, variant_caller.py,
+# explain.py, annotate.py, report.py, pipeline.py):
+requests>=2.31      # annotate.py -- ClinVar E-utilities calls
+matplotlib>=3.7      # report.py -- renders the Grad-CAM heatmap into the HTML report
+
+# Notes:
+# - pysam requires system libs (libhts) -- on Colab/Ubuntu this installs
+#   cleanly via pip; on some systems you may need `apt-get install samtools`
+#   first.
+# - torch: install the CPU or CUDA build appropriate to your environment
+#   (see https://pytorch.org/get-started/locally/) -- this line installs
+#   whatever the default index gives you, which may not be the GPU build.
