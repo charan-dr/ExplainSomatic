@@ -1,24 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  FileText,
-  Download,
-  Eye,
-  ShieldAlert,
-  Printer,
-  ExternalLink,
-} from 'lucide-react';
+import { FileText, Download, Printer } from 'lucide-react';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
-import { Badge } from '../components/Badge';
 import { LoadingIndicator } from '../components/LoadingIndicator';
 import { EmptyState } from '../components/EmptyState';
+import { PageTransition } from '../components/MotionPrimitives';
 import { api } from '../services/api';
 import { AnalysisJob } from '../types';
 
+const DEFAULT_JOB_ID = 'seqc2-hcc1395-chr21-test200';
+const DEFAULT_DATASET_LABEL = 'SEQC2 HCC1395 chr21 evaluation (200 candidates)';
+
 export const Reports: React.FC = () => {
-  const [searchParams] = useSearchParams();
-  const initialJobId = searchParams.get('jobId') || '';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialJobId = searchParams.get('jobId') || DEFAULT_JOB_ID;
 
   const [jobs, setJobs] = useState<AnalysisJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>(initialJobId);
@@ -27,23 +23,22 @@ export const Reports: React.FC = () => {
 
   useEffect(() => {
     api.listAnalyses().then((res) => {
-      setJobs(res.jobs);
-      if (!selectedJobId && res.jobs.length > 0) {
-        setSelectedJobId(res.jobs[0].id);
+      const list = res.jobs || [];
+      setJobs(list);
+      if (!list.some((j) => j.id === selectedJobId)) {
+        const def = list.find((j) => j.id === DEFAULT_JOB_ID);
+        setSelectedJobId(def ? def.id : list[0]?.id || '');
       }
     });
   }, []);
 
   useEffect(() => {
     if (!selectedJobId) return;
-
     setLoading(true);
-    api.getJobReportHtml(selectedJobId)
+    api
+      .getJobReportHtml(selectedJobId)
       .then(setReportHtml)
-      .catch((err) => {
-        console.error(err);
-        setReportHtml(null);
-      })
+      .catch(() => setReportHtml(null))
       .finally(() => setLoading(false));
   }, [selectedJobId]);
 
@@ -55,33 +50,36 @@ export const Reports: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <PageTransition className="space-y-5 max-w-6xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <FileText className="w-6 h-6 text-clinical-600" />
-            Clinical Analysis Reports
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <FileText className="w-6 h-6 text-clinical-600 dark:text-clinical-400" />
+            Clinical Reports
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Generated two-page clinician research reports with embedded Grad-CAM heatmaps, VAF summaries, and disclaimers.
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            Self-contained HTML research report preview and export.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={selectedJobId}
-            onChange={(e) => setSelectedJobId(e.target.value)}
-            className="text-xs font-mono rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-clinical-500"
+            onChange={(e) => {
+              setSelectedJobId(e.target.value);
+              setSearchParams({ jobId: e.target.value });
+            }}
+            className="text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-clinical-500"
           >
             {jobs.map((j) => (
               <option key={j.id} value={j.id}>
-                {j.id.slice(0, 8)}... ({j.status})
+                {j.id === DEFAULT_JOB_ID ? DEFAULT_DATASET_LABEL : j.config?.dataset_name || j.id}
               </option>
             ))}
           </select>
 
           {selectedJobId && (
-            <div className="flex items-center gap-2">
+            <>
               <Button
                 variant="outline"
                 size="sm"
@@ -90,50 +88,38 @@ export const Reports: React.FC = () => {
               >
                 Print / PDF
               </Button>
-              <a
-                href={api.getReportDownloadUrl(selectedJobId)}
-                download
-                target="_blank"
-                rel="noreferrer"
-              >
+              <a href={api.getReportDownloadUrl(selectedJobId)} download target="_blank" rel="noreferrer">
                 <Button variant="primary" size="sm" icon={<Download className="w-3.5 h-3.5" />}>
                   Download HTML
                 </Button>
               </a>
-            </div>
+            </>
           )}
         </div>
       </div>
 
-      {/* Disclaimers Card */}
-      <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-2.5">
-        <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-        <div>
-          <strong>Report Provenance & Regulatory Status:</strong> This document represents an automated bioinformatics research output generated by ExplainSomatic (Dual-Stream Objective 1 + Objective 3). The calls are based on calibrated neural network scores and heuristic ALT allele resolution and require expert clinical molecular pathology validation.
-        </div>
-      </div>
-
-      {/* Report Preview */}
-      <Card title="Live Interactive Report Preview" subtitle="Self-contained rendered HTML document">
+      <Card title="Report Preview" noPadding>
         {loading ? (
-          <LoadingIndicator message="Generating and rendering clinical report..." />
+          <div className="p-6"><LoadingIndicator message="Rendering report..." /></div>
         ) : reportHtml ? (
-          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-inner bg-slate-100">
+          <div className="overflow-hidden rounded-b-xl bg-white">
             <iframe
               id="report-iframe"
               srcDoc={reportHtml}
               title="ExplainSomatic Report Preview"
-              className="w-full h-[700px] border-none bg-white"
+              className="w-full h-[740px] border-none bg-white"
             />
           </div>
         ) : (
-          <EmptyState
-            icon={<FileText className="w-6 h-6 text-slate-400" />}
-            title="No Report Available"
-            description="Select a completed analysis job to preview its clinician report."
-          />
+          <div className="p-6">
+            <EmptyState
+              icon={<FileText className="w-6 h-6 text-slate-400" />}
+              title="No Report Available"
+              description="Select a completed job."
+            />
+          </div>
         )}
       </Card>
-    </div>
+    </PageTransition>
   );
 };

@@ -4,7 +4,60 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-clinical-100 selection:text-clinical-900;
+    @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-clinical-100 selection:text-clinical-900 dark:selection:bg-clinical-900/60 dark:selection:text-clinical-200 transition-colors duration-200;
+  }
+
+  .dark h1,
+  .dark h2,
+  .dark h3,
+  .dark h4 {
+    color: #f1f5f9;
+  }
+
+  .dark select,
+  .dark input[type="text"],
+  .dark input[type="number"] {
+    background-color: #0f172a;
+    color: #f1f5f9;
+    border-color: #334155;
+  }
+
+  .dark table tbody td {
+    color: #e2e8f0;
+  }
+
+  .dark table tbody tr:hover {
+    background-color: rgba(30, 41, 59, 0.55);
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-white/85 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-sm;
+  }
+  .glass-subtle {
+    @apply bg-slate-50/80 dark:bg-slate-800/50 backdrop-blur-sm border border-slate-200/70 dark:border-slate-700/60;
+  }
+}
+
+@keyframes attentionPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+.attention-pulse {
+  animation: attentionPulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attention-pulse {
+    animation: none;
   }
 }
 
@@ -14,12 +67,18 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 3px;
 }
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }

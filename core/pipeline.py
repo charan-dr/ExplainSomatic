@@ -47,8 +47,11 @@ def load_context(ckpt_path, bam_path, ref_path, annotators=None, arch="fusion", 
 
 
 def close_context(ctx):
-    ctx.bam.close()
-    ctx.ref.close()
+    if ctx:
+        if hasattr(ctx, "bam") and ctx.bam and hasattr(ctx.bam, "close"):
+            ctx.bam.close()
+        if hasattr(ctx, "ref") and ctx.ref and hasattr(ctx.ref, "close"):
+            ctx.ref.close()
 
 
 def generate_report(ctx, chrom, pos, ref_base, render=False, skip_annotation_if_not_called=True):

@@ -1,21 +1,38 @@
 # ExplainSomatic Full-Stack AI Platform
 
-> **Deep-Learning Somatic Mutation Calling with Explainable Clinical Reporting**  
-> *React + Vite + TypeScript + Flask + PyTorch + Objective 3 + Trained Checkpoint + Reserved Objective 2*
+> **Deep-Learning Somatic Mutation Calling with Explainable Research Reporting**  
+> *React + Vite + TypeScript + Flask + PyTorch + Objective 3 + `best.pt` Checkpoint + Reserved Objective 2*
 
 ---
 
 ## 1. Overview
 
-**ExplainSomatic** is an end-to-end clinical bioinformatics and deep-learning web platform for somatic mutation detection. It combines local aligned read evidence (DeepVariant-style pileup matrices) with broad sequence context ($\pm 150\text{ bp}$) through cross-attention fusion, delivering calibrated mutation predictions alongside Grad-CAM feature attribution, sequence attention curves, and assembly-aware ClinVar variant annotations.
+**ExplainSomatic** is a full-stack bioinformatics research platform for somatic single-nucleotide variant (SNV) calling and explainability. It pairs a DeepVariant-style 5-channel CNN pileup encoder (`5 x 64 x 21`) with a 6-layer Transformer sequence context encoder (`301 bp`) via cross-attention fusion (`core/models.py`), combined with Objective 3 allele resolution, Grad-CAM (`64 x 21`) + sequence cross-attention (`301`) explanations, and HTML reporting (`core/`).
 
-### Key Highlights
-- **Dual-Stream CNN-Transformer:** Stream A (CNN pileup encoder, $5 \times 64 \times 21$) and Stream B (6-layer, 8-head Transformer context encoder) fused via cross-attention.
-- **Trained Model Checkpoint (`best.pt`):** Verified 100% parameter compatibility with safe deserialization (`weights_only=True`) and calibrated threshold cutoff (`0.4485`).
-- **Objective 3 Pipeline:** Deterministic reporting layer integrating `pipeline.py`, `variant_caller.py`, `allele_resolver.py`, `explain.py`, `annotate.py`, and `report.py`.
-- **Reserved Objective 2:** Isolated extensible adapter and dedicated UI workspace maintaining truthful `status: not_configured` awaiting model delivery.
-- **Modern Clinical Dashboard:** 12 clean, light medical-grade views styled in Tailwind CSS with Lucide icons, Recharts visualizations, and interactive pileup heatmaps.
-- **Persistent Job System:** SQLite WAL database managing real 8-stage analysis pipelines.
+The application ships with a **precomputed real analysis** (`data/precomputed/chr21_run.json`) generated on WSL with native `pysam` from the SEQC2 HCC1395 chromosome 21 test split (`200` candidates: all `65` test-split truth positives plus `135` randomly sampled negatives) evaluated using `data/checkpoints/best.pt` and its calibrated threshold (`0.4485`).
+
+### Benchmark Scope & Observed Chr21 Pilot Numbers
+
+This prototype checkpoint (`best.pt`) was trained and calibrated **only on chromosome 21** of SEQC2 (HCC1395). No whole-genome or pan-cancer benchmark accuracy is claimed beyond these observed chromosome 21 pilot numbers:
+
+- **Checkpoint Validation Split (`best.pt`, full unbalanced chr21 validation set, `n = 28,696`):**
+  - Calibrated decision threshold: `0.4485` (tuned for recall floor `>= 0.50`)
+  - Recall: `0.5000` (`n_high_vaf = 96`, `n_low_vaf = 0`, `low_vaf_recall = NaN`)
+  - Precision: `0.0196` (reflects extreme somatic vs. non-somatic class imbalance on chr21)
+  - F1: `0.0378`
+- **Precomputed Real Test-Split Sample (`data/precomputed/chr21_run.json`, `n = 200` candidates: `65` truth positives + `135` random negatives, seed `42`):**
+  - True Positives (TP): `33`, False Positives (FP): `10`, True Negatives (TN): `125`, False Negatives (FN): `32`
+  - Recall: `0.5077` (`33 / 65`)
+  - Precision on this 65:135 sampled subset: `0.7674` (`33 / 43`; note that sampled subset precision does not reflect whole-chromosome prevalence)
+  - F1 on sampled subset: `0.6111`
+  - Observed Low-VAF (`< 5%`) sites: `50` (`1` truth positive in test split; `0 / 1` recalled at threshold `0.4485`)
+
+### Integration Status Summary
+
+- **Objective 1 (Dual-Stream CNN-Transformer):** Integrated (`core/models.py`, `data/checkpoints/best.pt`).
+- **Objective 3 (Explainable Reporting):** Integrated (`core/variant_caller.py`, `core/allele_resolver.py`, `core/explain.py`, `core/report.py`).
+- **Objective 2 & Population Frequency Filtering (gnomAD):** **Not yet integrated** (UI and API clearly display `not_yet_integrated` / `not_configured` without placeholder scores).
+- **Live BAM/FASTA Execution:** Requires Linux/WSL/Docker with native `pysam` (`pip install pysam`). On Windows hosts without `pysam`, the app runs offline directly against the precomputed SEQC2 HCC1395 chr21 SQLite job.
 
 ---
 
@@ -24,96 +41,47 @@
 ```
 ExplainSomatic/
 ├── frontend/                     # React + Vite + TypeScript + Tailwind CSS
-│   ├── src/
-│   │   ├── components/           # PileupHeatmap, ContextAttentionPlot, StageProgress, Card, Button...
-│   │   ├── layouts/              # MainLayout, Sidebar, Navbar
-│   │   ├── pages/                # 12 clinical pages (Dashboard, NewAnalysis, VariantResults, etc.)
-│   │   ├── services/             # Typed Axios API client
-│   │   └── types/                # TypeScript interface definitions
-│   ├── package.json
-│   └── vite.config.ts
-├── backend/                      # Flask REST API + Service Adapters
+├── backend/                      # Flask REST API, SQLite repository, adapters & services
 │   ├── app/
-│   │   ├── api/                  # REST API route handlers
-│   │   ├── models/               # SQLite database schemas and connections
-│   │   ├── repositories/         # Job and variant query repository
-│   │   ├── services/             # CheckpointService, Objective1, Objective2, Objective3, Report...
-│   │   └── utils/                # Cross-platform pysam compatibility layer
-│   ├── tests/                    # Unit, scientific integration, and end-to-end tests
-│   ├── requirements.txt
-│   └── run.py                    # Flask server entry point
-├── core/                         # Preserved original scientific research modules
-│   ├── models.py                 # ExplainSomaticModel, CNNOnlyModel, TransformerOnlyModel
-│   ├── candidate_generation.py   # Locus discovery from tumour alignments
-│   ├── real_data.py              # Pileup and context tensor extraction
-│   ├── losses.py                 # VAF-aware focal loss
-│   ├── train_production.py       # Training and threshold calibration routines
-│   ├── gradcam.py                # Convolutional Grad-CAM feature attribution
-│   ├── variant_caller.py         # Calibrated inference engine
-│   ├── allele_resolver.py        # ALT allele consensus from reads
-│   ├── explain.py                # Grad-CAM and cross-attention summarizer
-│   ├── annotate.py               # ClinVar live lookup and external stubs
-│   ├── report.py                 # Clinician report generator
-│   ├── TECHNICAL_REFERENCE.pdf   # Complete technical specifications
-│   └── SESSION_REPORT.pdf        # Development session records
-├── data/
-│   ├── checkpoints/              # Model weights (best.pt, best.pt.zip)
-│   ├── uploads/                  # Secure uploaded sequencing files
-│   ├── references/               # Reference FASTA indices
-│   ├── outputs/                  # Analysis job HTML reports and artifacts
-│   └── explainsomatic.db         # Persistent SQLite database
-└── docs/
-    ├── ARCHITECTURE.md           # System architecture and data flow
-    ├── API.md                    # REST API endpoint documentation
-    ├── SETUP.md                  # Detailed Windows & Linux execution instructions
-    ├── CHECKPOINT_COMPATIBILITY.md # Verification report for best.pt.zip
-    ├── IMPLEMENTATION_STATUS.md  # Requirements verification matrix
-    └── SOURCE_CHANGES.md         # Source audit and preservation report
+│   │   ├── api/routes.py         # REST endpoints
+│   │   ├── models/database.py    # SQLite WAL schema (includes truth_label column)
+│   │   ├── repositories/         # Job, variant, truth-metrics & artifact queries
+│   │   └── services/             # Checkpoint, Job, Precomputed, Annotation, Report services
+│   ├── tests/                    # Automated pytest suite
+│   └── run.py                    # Flask entry point (serves API + built frontend)
+├── core/                         # Research Python modules (models, real_data, candidate_generation, Objective 3)
+├── scripts/
+│   ├── precompute_chr21.py       # Reproducible precomputation script (native pysam)
+│   └── run_wsl_precompute.sh     # WSL runner used to build data/precomputed/chr21_run.json
+└── data/
+    ├── checkpoints/best.pt       # Supplied trained checkpoint (threshold = 0.4485)
+    ├── precomputed/chr21_run.json # Precomputed real SEQC2 chr21 run (200 candidates)
+    ├── outputs/                  # Generated HTML reports
+    ├── seqc2_truth.vcf.gz        # SEQC2 HCC1395 high-confidence somatic truth VCF
+    └── explainsomatic.db         # SQLite database pre-populated with the chr21 run
 ```
 
 ---
 
-## 3. Quick Start
+## 3. Running Offline & Running Tests
 
-### Windows PowerShell
+### Start the Full Application (Offline-Ready)
 
-1. **Install Backend Dependencies:**
-   ```powershell
-   python -m pip install -r backend/requirements.txt
-   ```
+```powershell
+python backend/run.py
+```
 
-2. **Run Automated Test Suite:**
-   ```powershell
-   python -m pytest backend/tests/test_api.py
-   python backend/tests/test_e2e.py
-   ```
+Open `http://127.0.0.1:5000` in your browser. On startup, `PrecomputedService` ensures the `SEQC2 HCC1395, chr21` job (`seqc2-hcc1395-chr21-test200`) is registered in `data/explainsomatic.db`, so **Dashboard**, **Variant Results**, **Explainability**, **Reports**, **Annotation**, and **Analysis History** display real precomputed outputs offline.
 
-3. **Start Full Application:**
-   ```powershell
-   # Start Flask (serves API and pre-compiled frontend)
-   python backend/run.py
-   ```
-   Open `http://127.0.0.1:5000` in your browser.
+### Run Backend Tests & Frontend Build
 
-4. **Frontend Development Server (Optional):**
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   Open `http://localhost:5173`.
+```powershell
+pytest backend/tests/ -v
+npm --prefix frontend run build
+```
 
 ---
 
-## 4. Verification & Testing Summary
+## 4. Research Use Only Disclaimer
 
-- **Backend Unit Tests:** 13/13 passed (`pytest backend/tests/test_api.py`).
-- **End-to-End Pipeline Test:** 8 real stages passed from submission through inference, Grad-CAM, ClinVar lookup, and HTML report generation (`backend/tests/test_e2e.py`).
-- **Frontend TypeScript Build:** Production build passed in 11.72s (`npm run build`).
-- **Checkpoint Compatibility:** `best.pt.zip` verified 100% compatible with `ExplainSomaticModel(transformer_layers=6)` with calibrated cutoff `0.4485`.
-
----
-
-## 5. Regulatory & Clinical Disclaimer
-
-**FOR RESEARCH USE ONLY (RUO).** ExplainSomatic is an investigational deep-learning software platform intended solely for academic and bioinformatics research. The neural network predictions, heuristic allele determinations, and automated annotations do not constitute an independently validated in vitro diagnostic test. Clinical treatment decisions must rely on CLIA/CAP-certified diagnostic pipelines interpreted by qualified medical geneticists or pathologists.
+**FOR RESEARCH USE ONLY (RUO).** ExplainSomatic is a chromosome 21 research prototype intended solely for bioinformatics and academic evaluation. Outputs from `best.pt` and automated annotations are not an independently validated clinical diagnostic test and must not be used to guide patient care.

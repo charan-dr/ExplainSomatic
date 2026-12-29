@@ -1,103 +1,146 @@
 import React from 'react';
+import { useReducedMotion } from 'framer-motion';
 import {
+  ResponsiveContainer,
   AreaChart,
   Area,
   XAxis,
   YAxis,
   Tooltip,
-  ResponsiveContainer,
   ReferenceLine,
+  ReferenceDot,
+  CartesianGrid,
 } from 'recharts';
 
 interface ContextAttentionPlotProps {
-  attention: number[]; // 301 points
-  topOffsets?: [number, number][];
+  attention: number[]; // Length 301 (-150 to +150 bp)
+  topOffsets?: Array<number | [number, number]>;
 }
 
 export const ContextAttentionPlot: React.FC<ContextAttentionPlotProps> = ({
   attention,
   topOffsets = [],
 }) => {
+  const prefersReduced = useReducedMotion();
+
   if (!attention || attention.length === 0) {
     return (
-      <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-lg border border-slate-200">
-        No cross-attention sequence context available.
+      <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400 glass-subtle rounded-lg">
+        No Transformer cross-attention profile available for this candidate.
       </div>
     );
   }
 
-  const centerIdx = Math.floor(attention.length / 2); // 150
-
+  const half = Math.floor(attention.length / 2);
   const data = attention.map((val, idx) => ({
-    offset: idx - centerIdx,
-    attention: Number(val.toFixed(4)),
-    pos: idx,
+    offset: idx - half,
+    attention: val,
+    percent: Number((val * 100).toFixed(3)),
   }));
 
+  const normalizedTopOffsets = topOffsets.map((o) => (Array.isArray(o) ? o[0] : o));
+
+  const highlightedOffsets = (normalizedTopOffsets.length > 0
+    ? normalizedTopOffsets.slice(0, 5)
+    : [...data]
+        .sort((a, b) => b.attention - a.attention)
+        .slice(0, 5)
+        .map((d) => d.offset)
+  );
+
+  const topPoints = highlightedOffsets
+    .map((off) => data.find((d) => d.offset === off))
+    .filter((d): d is { offset: number; attention: number; percent: number } => Boolean(d));
+
   return (
-    <div className="bg-white p-5 border border-slate-200 rounded-xl shadow-xs">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 mb-4">
+    <div className="glass-card rounded-xl p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-slate-800">
-            Cross-Attention Sequence Context (&plusmn;150bp)
+          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Sequence Context Transformer Cross-Attention Profile (&plusmn;{half} bp)
           </h4>
-          <p className="text-xs text-slate-500">
-            Stream B sequence attention weights queried by Stream A pileup evidence vector.
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Relative positional importance weights across 301-bp genomic sequence window
           </p>
         </div>
-        {topOffsets.length > 0 && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-slate-500 font-medium">Top context offsets:</span>
-            {topOffsets.slice(0, 3).map(([offset, score], i) => (
+
+        {highlightedOffsets.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Top-5 Offsets:
+            </span>
+            {highlightedOffsets.map((offset, idx) => (
               <span
-                key={i}
-                className="text-[11px] font-mono bg-teal-50 text-teal-700 px-2 py-0.5 rounded border border-teal-200"
+                key={idx}
+                className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-tealAccent-50 dark:bg-tealAccent-950/70 text-tealAccent-700 dark:text-tealAccent-300 border border-tealAccent-200 dark:border-tealAccent-700 inline-flex items-center gap-1"
               >
-                {offset > 0 ? `+${offset}` : offset}bp ({score.toFixed(3)})
+                <span
+                  className={`w-1.5 h-1.5 rounded-full bg-rose-500 ${
+                    prefersReduced ? '' : 'attention-pulse'
+                  }`}
+                />
+                {offset > 0 ? `+${offset}` : offset} bp
               </span>
             ))}
           </div>
         )}
       </div>
 
-      <div className="h-48 w-full">
+      <div className="h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <AreaChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
             <defs>
               <linearGradient id="attentionGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#0d9488" stopOpacity={0.4} />
-                <stop offset="95%" stopColor="#0d9488" stopOpacity={0.0} />
+                <stop offset="5%" stopColor="#0d9488" stopOpacity={0.45} />
+                <stop offset="95%" stopColor="#0d9488" stopOpacity={0.02} />
               </linearGradient>
             </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} />
             <XAxis
               dataKey="offset"
-              tickLine={false}
-              axisLine={{ stroke: '#e2e8f0' }}
-              tick={{ fontSize: 11, fill: '#64748b' }}
-              tickFormatter={(v) => (v === 0 ? 'Site (0)' : `${v}bp`)}
-              interval={49}
+              type="number"
+              domain={[-half, half]}
+              tickFormatter={(val) => `${val > 0 ? `+${val}` : val}`}
+              tick={{ fontSize: 11, fill: '#94a3b8' }}
+              stroke="#64748b"
             />
             <YAxis
-              tickLine={false}
-              axisLine={{ stroke: '#e2e8f0' }}
-              tick={{ fontSize: 11, fill: '#64748b' }}
-              domain={[0, 1]}
+              tick={{ fontSize: 11, fill: '#94a3b8' }}
+              stroke="#64748b"
+              tickFormatter={(val) => val.toFixed(3)}
+              width={50}
             />
             <Tooltip
               content={({ active, payload }) => {
                 if (active && payload && payload.length) {
-                  const item = payload[0].payload;
+                  const pt = payload[0].payload;
                   return (
-                    <div className="bg-slate-900 text-white p-2.5 rounded-lg text-xs shadow-lg font-mono">
-                      <div>Offset: {item.offset > 0 ? `+${item.offset}` : item.offset} bp</div>
-                      <div className="text-teal-300 font-bold">Attention: {item.attention}</div>
+                    <div className="bg-slate-900 text-white p-2.5 rounded-lg text-xs font-mono shadow-lg border border-slate-700">
+                      <div>
+                        Genomic Offset:{' '}
+                        <strong>{pt.offset > 0 ? `+${pt.offset}` : pt.offset} bp</strong>
+                      </div>
+                      <div className="text-tealAccent-300">
+                        Attention Weight: <strong>{pt.attention.toFixed(5)}</strong>
+                      </div>
                     </div>
                   );
                 }
                 return null;
               }}
             />
-            <ReferenceLine x={0} stroke="#0284c7" strokeDasharray="3 3" label={{ value: 'Candidate Locus', position: 'top', fill: '#0284c7', fontSize: 10 }} />
+            <ReferenceLine
+              x={0}
+              stroke="#e11d48"
+              strokeDasharray="3 3"
+              label={{
+                value: 'SNV Locus (0)',
+                position: 'top',
+                fill: '#e11d48',
+                fontSize: 11,
+                fontWeight: 'bold',
+              }}
+            />
             <Area
               type="monotone"
               dataKey="attention"
@@ -105,7 +148,22 @@ export const ContextAttentionPlot: React.FC<ContextAttentionPlotProps> = ({
               strokeWidth={2}
               fillOpacity={1}
               fill="url(#attentionGradient)"
+              isAnimationActive={!prefersReduced}
+              animationDuration={900}
+              animationEasing="ease-out"
             />
+            {topPoints.map((pt, i) => (
+              <ReferenceDot
+                key={`top-pt-${pt.offset}-${i}`}
+                x={pt.offset}
+                y={pt.attention}
+                r={5}
+                fill="#f43f5e"
+                stroke="#ffffff"
+                strokeWidth={1.5}
+                className={prefersReduced ? '' : 'attention-pulse'}
+              />
+            ))}
           </AreaChart>
         </ResponsiveContainer>
       </div>

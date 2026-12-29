@@ -391,14 +391,46 @@ def main():
         print(f"  at default 0.5        -> {metrics_at_threshold(logits, labels, vaf, 0.5)['overall']}")
         print(f"  at calibrated {best_threshold:.3f}  -> {calibrated_metrics['overall']}")
 
+        import hashlib
+        try:
+            with open(__file__, "rb") as sf:
+                script_sha = hashlib.sha256(sf.read()).hexdigest()
+        except Exception:
+            script_sha = "unknown"
+        losses_path = os.path.join(os.path.dirname(__file__), "losses.py")
+        try:
+            with open(losses_path, "rb") as lf:
+                losses_sha = hashlib.sha256(lf.read()).hexdigest()
+        except Exception:
+            losses_sha = "unknown"
+
         best_state["calibrated_threshold"] = best_threshold
         best_state["calibrated_val_metrics"] = calibrated_metrics
         best_state["calibration_floor_met"] = floor_met
         best_state["min_recall_target"] = args.min_recall
+        best_state["selection_rule"] = "low_vaf_recall (fallback: auprc if n_low_vaf==0)"
+        best_state["provenance"] = {
+            "train_script_sha256": script_sha,
+            "losses_script_sha256": losses_sha,
+            "training_args": vars(args)
+        }
         torch.save(best_state, best_path)
+
+        calib_record = {
+            "threshold": best_threshold,
+            "min_recall_target": args.min_recall,
+            "floor_met": floor_met,
+            "val_metrics": calibrated_metrics,
+            "selection_rule": "low_vaf_recall (fallback: auprc if n_low_vaf==0)",
+            "selection_metric_used": "low_vaf_recall" if val_metrics.get("n_low_vaf", 0) > 0 else "auprc",
+            "provenance": {
+                "train_script_sha256": script_sha,
+                "losses_script_sha256": losses_sha,
+                "training_args": vars(args)
+            }
+        }
         with open(os.path.join(args.ckpt_dir, "calibration.json"), "w") as f:
-            json.dump({"threshold": best_threshold, "min_recall_target": args.min_recall,
-                        "floor_met": floor_met, "val_metrics": calibrated_metrics}, f, indent=2)
+            json.dump(calib_record, f, indent=2)
         print(f"saved calibrated threshold + metrics to {args.ckpt_dir}/calibration.json")
     else:
         print("no best.pt was ever saved -- nothing to calibrate. "

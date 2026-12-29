@@ -24,16 +24,7 @@ import csv
 
 import h5py
 import numpy as np
-try:
-    import pysam
-except ImportError:
-    try:
-        from backend.app.utils import pysam_compat as pysam
-    except ImportError:
-        import sys
-        from pathlib import Path
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-        from backend.app.utils import pysam_compat as pysam
+import pysam
 import torch
 from torch.utils.data import Dataset
 

@@ -53,6 +53,8 @@ export const api = {
     (await client.get<{ job: AnalysisJob; stages: JobStageHistory[]; input_files: InputFile[] }>(`/analysis/${jobId}`)).data,
   cancelAnalysis: async (jobId: string) =>
     (await client.post<{ message: string }>(`/analysis/${jobId}/cancel`)).data,
+  deleteAnalysis: async (jobId: string) =>
+    (await client.delete<{ message: string }>(`/analysis/${jobId}`)).data,
   getAnalysisResults: async (jobId: string) =>
     (await client.get<{ job_id: string; status: string; summary: any; variants: { items: VariantResult[]; total: number }; artifacts: any[] }>(`/analysis/${jobId}/results`)).data,
 
@@ -78,6 +80,26 @@ export const api = {
   getCOSMICSignatures: async () => (await client.get<any>('/datasets/cosmic/signatures')).data,
   getTCGACohorts: async () => (await client.get<any>('/datasets/tcga/cohorts')).data,
   filterGnomad: async (data: any) => (await client.post<any>('/datasets/gnomad/filter', data)).data,
+  getGnomadJobResults: async (
+    jobId: string,
+    params?: { threshold?: number; refresh?: boolean; offline?: boolean; max_batches?: number }
+  ) => (await client.get<any>(`/datasets/gnomad/job/${jobId}`, { params })).data,
+
+  // BAM Inspection & Mini Demo Pipeline
+  getDemoBamInfo: async () => (await client.get<any>('/bam/demo')).data,
+  getDemoBamDownloadUrl: (fileType: 'bam' | 'fasta') => `${API_BASE}/bam/demo/download/${fileType}`,
+  submitDemoBamJob: async (data?: { decision_threshold?: number; device?: string }) =>
+    (await client.post<{ job_id: string; status: string; message: string }>('/bam/demo/submit', data || {})).data,
+  inspectBamFile: async (data: FormData | { job_id?: string }) => {
+    if (data instanceof FormData) {
+      return (await client.post<any>('/bam/inspect', data, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })).data;
+    }
+    return (await client.post<any>('/bam/inspect', data)).data;
+  },
+  getJobLocusBamReads: async (jobId: string, params: { chrom: string; pos_1based: number; ref: string }) =>
+    (await client.get<any>(`/analysis/${jobId}/bam-reads`, { params })).data,
 };
 
 export { client };

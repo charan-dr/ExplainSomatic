@@ -10,8 +10,14 @@ export interface SystemStatus {
   checkpoint_available: boolean;
   checkpoint_path: string;
   calibrated_threshold: number | null;
+  default_job_id?: string;
+  clinvar_health?: {
+    online: boolean;
+    status: string;
+    status_text: string;
+  };
   objective1_status: string;
-  objective2_status: string;
+  objective2_status?: string;
   objective3_status: string;
 }
 
@@ -63,6 +69,25 @@ export interface InputFile {
   sha256: string | null;
 }
 
+export interface TruthMetrics {
+  total: number;
+  retained_calls: number;
+  low_vaf_candidates: number;
+  labeled_count: number;
+  truth_positives: number;
+  truth_negatives: number;
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+  low_vaf_positives: number;
+  low_vaf_tp: number;
+  low_vaf_recall: number | null;
+}
+
 export interface VariantResult {
   id: number;
   job_id: string;
@@ -79,6 +104,7 @@ export interface VariantResult {
   is_variant_call: boolean;
   decision_threshold: number;
   is_multiallelic: boolean;
+  truth_label?: number | null;
   annotation_status?: string;
   explanation?: VariantExplanation;
   annotation?: {
@@ -127,12 +153,15 @@ export interface AnalysisJob {
   error_message: string | null;
   config?: Record<string, any>;
   summary?: {
+    dataset_name?: string;
+    checkpoint_name?: string;
     total_candidates: number;
     retained_calls: number;
     low_vaf_candidates: number;
-    report_artifact: string;
+    report_artifact?: string;
     model_architecture: string;
     calibrated_threshold: number;
+    truth_metrics?: TruthMetrics;
     completed_at: string;
   } | null;
 }
@@ -151,6 +180,7 @@ export interface DashboardMetrics {
     '20-50%': number;
     '50%+': number;
   };
+  truth_metrics?: TruthMetrics;
 }
 
 export interface CheckpointInfo {
@@ -168,6 +198,8 @@ export interface CheckpointInfo {
     calibrated_threshold?: number;
     calibration_floor_met?: boolean;
     min_recall_target?: number;
+    total_model_parameters?: number;
+    compatible?: boolean;
     val_metrics?: Record<string, any>;
     error?: string;
   };
