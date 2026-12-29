@@ -119,6 +119,9 @@ class JobService:
                 return
 
             use_native_pysam = cls.has_native_pysam()
+            if use_native_pysam and not os.path.exists(bam_path + ".bai"):
+                import pysam
+                pysam.index(bam_path)
             py_bam = None
             py_fasta = None
             candidate_sites = []

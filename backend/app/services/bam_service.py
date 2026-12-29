@@ -590,46 +590,35 @@ class BamService:
         return SAMPLES_DIR / cls.DEMO_BAM_NAME, SAMPLES_DIR / cls.DEMO_FASTA_NAME
 
     @classmethod
-    def ensure_demo_bam_files(cls) -> Tuple[Path, Path]:
+    def write_custom_demo_pair(cls, bam_path: Path, fasta_path: Path, seed: int = 2026) -> Tuple[Path, Path]:
         """
-        Generates a small, valid BGZF binary BAM + matching GRCh38-offset mini FASTA
-        covering 3 synthetic chr21 demo loci (High-VAF 36%, Low-VAF 4.7%, and
-        Reference-only 0% control) so users can upload or run a real small BAM end-to-end.
+        Generates a coordinate-sorted BGZF binary BAM + matching standard Reference FASTA
+        (0-based coordinates within a 2,000 bp chr21 contig) compatible with both
+        native Linux `pysam` and `PurePythonBamReader`.
         """
-        bam_path, fasta_path = cls.get_demo_paths()
-        if (
-            bam_path.exists()
-            and bam_path.stat().st_size > 100
-            and fasta_path.exists()
-            and fasta_path.stat().st_size > 100
-        ):
-            return bam_path, fasta_path
-
-        rng = random.Random(2026)
-        # Construct a 1500-bp contig segment starting at chr21 offset 10000000 (1-based 10000001)
-        contig_start = 10000000
-        contig_len = 1500
+        rng = random.Random(seed)
+        contig_len = 2000
         bases = [rng.choice("ACGT") for _ in range(contig_len)]
-        # Plant deterministic motifs around 3 candidate centers (0-based offsets inside contig)
+        # Plant deterministic SNV evidence well inside [150, 1850] so +-150bp context never clips
         loci = [
-            # (local_pos0, ref, alt, depth, alt_count, label)
-            (250, "G", "A", 50, 18, "high_vaf_36pct"),
-            (750, "C", "T", 64, 3, "low_vaf_4_7pct"),
-            (1200, "A", "A", 40, 0, "ref_control_0pct"),
+            # (pos0, ref, alt, depth, alt_count, label)
+            (350, "G", "A", 50, 18, "high_vaf_36pct"),
+            (950, "C", "T", 64, 3, "low_vaf_4_7pct"),
+            (1450, "A", "A", 40, 0, "ref_control_0pct"),
         ]
         for lpos, r_b, _, _, _, _ in loci:
             bases[lpos] = r_b
 
         ref_seq = "".join(bases)
+        fasta_path.parent.mkdir(parents=True, exist_ok=True)
         with open(fasta_path, "w", encoding="utf-8") as f:
-            f.write(f">chr21 start={contig_start} description=Synthetic_Mini_Demo_Region\n")
+            f.write(">chr21 Synthetic_GRCh38_Demo_Region length=2000\n")
             for i in range(0, len(ref_seq), 80):
                 f.write(ref_seq[i : i + 80] + "\n")
 
         read_len = 61
         records: List[Dict[str, Any]] = []
-        for idx, (lpos, r_b, a_b, depth, alt_cnt, tag) in enumerate(loci):
-            g_site = contig_start + lpos
+        for lpos, r_b, a_b, depth, alt_cnt, tag in loci:
             for r_i in range(depth):
                 jitter = (r_i % 9) - 4
                 r_start_local = lpos - 30 + jitter
@@ -644,7 +633,7 @@ class BamService:
                         "qname": f"DEMO_{tag.upper()}_{r_i+1:03d}",
                         "flag": 99 | (16 if is_rev else 0),
                         "rname": "chr21",
-                        "pos": contig_start + r_start_local,
+                        "pos": r_start_local,
                         "mapq": 60 if r_i < alt_cnt or (r_i % 5 != 0) else 45,
                         "cigar_ops": [(read_len, "M")],
                         "seq": "".join(r_chars),
@@ -653,13 +642,25 @@ class BamService:
                     }
                 )
 
-        # Coordinate-sort records
         records.sort(key=lambda r: r["pos"])
         header_text = (
             "@HD\tVN:1.6\tSO:coordinate\n"
-            "@SQ\tSN:chr21\tLN:46709983\n"
+            "@SQ\tSN:chr21\tLN:2000\n"
             "@RG\tID:DEMO_CHR21\tSM:DEMO_MINI_SAMPLE\tPL:ILLUMINA\n"
             "@PG\tID:ExplainSomatic\tPN:DemoBamGenerator\tVN:1.0\n"
         )
-        write_bam_file(bam_path, header_text, [("chr21", 46709983)], records)
+        write_bam_file(bam_path, header_text, [("chr21", contig_len)], records)
         return bam_path, fasta_path
+
+    @classmethod
+    def ensure_demo_bam_files(cls) -> Tuple[Path, Path]:
+        """Ensures the default mini demo BAM + Reference FASTA exist on disk."""
+        bam_path, fasta_path = cls.get_demo_paths()
+        if (
+            bam_path.exists()
+            and bam_path.stat().st_size > 100
+            and fasta_path.exists()
+            and fasta_path.stat().st_size > 100
+        ):
+            return bam_path, fasta_path
+        return cls.write_custom_demo_pair(bam_path, fasta_path, seed=2026)
