@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: explainsomatic
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: FORCE_CPU
+        value: "1"
+      - key: CORS_ALLOW_ALL
+        value: "1"
+      - key: EXPLAINSOMATIC_OFFLINE
+        value: "0"
+      - key: DEFAULT_GENOME_BUILD
+        value: "GRCh38"

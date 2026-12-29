@@ -25,7 +25,7 @@ class Config:
     
     # Assembly settings
     DEFAULT_GENOME_BUILD = os.environ.get("DEFAULT_GENOME_BUILD", "GRCh38")
-    CLINVAR_TIMEOUT_SEC = int(os.environ.get("CLINVAR_TIMEOUT_SEC", 8))
+    CLINVAR_TIMEOUT_SEC = int(os.environ.get("CLINVAR_TIMEOUT_SEC", 4))
     
     # Compute settings
     FORCE_CPU = os.environ.get("FORCE_CPU", "0") == "1"

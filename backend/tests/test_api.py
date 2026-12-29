@@ -46,8 +46,9 @@ def test_system_status_endpoint(client):
     assert data["status"] == "operational"
     assert data["checkpoint_available"] is True
     assert data["objective1_status"] == "ready"
-    assert data["objective2_status"] == "not_configured"
     assert data["objective3_status"] == "ready"
+    assert data["default_job_id"] == "seqc2-hcc1395-chr21-test200"
+    assert "clinvar_health" in data
     assert "calibrated_threshold" in data
 
 def test_models_endpoint(client):
@@ -64,15 +65,18 @@ def test_objectives_endpoint(client):
     res = client.get("/api/objectives")
     assert res.status_code == 200
     data = res.get_json()
-    obj2 = next(o for o in data["objectives"] if o["id"] == "objective_2")
-    assert obj2["status"] == "not_configured"
+    ids = {o["id"] for o in data["objectives"]}
+    assert "objective_1" in ids
+    assert "objective_3" in ids
 
-def test_objective2_status_endpoint(client):
-    res = client.get("/api/objectives/objective2/status")
+
+def test_system_status_clinvar_and_default_job(client):
+    res = client.get("/api/system/status")
     assert res.status_code == 200
     data = res.get_json()
-    assert data["status"] == "not_configured"
-    assert data["is_ready"] is False
+    assert data["default_job_id"] == "seqc2-hcc1395-chr21-test200"
+    assert "clinvar_health" in data
+    assert data["clinvar_health"]["status"] in ("online", "offline")
 
 # --- 2. Checkpoint Inspection & Validation Tests ---
 
@@ -144,37 +148,23 @@ def test_gradcam_target_class_handling():
 # --- 4. Annotation Service Tests ---
 
 def test_annotation_service_structure():
-    ann = AnnotationService.annotate_variant("chr21", 15043201, "G", "A", genome_build="GRCh38")
+    ann = AnnotationService.annotate_variant("chr21", 15043201, "G", "A", genome_build="GRCh38", offline=True)
     assert ann["chrom"] == "chr21"
     assert ann["pos"] == 15043201
-    assert len(ann["sources"]) >= 3
-    # Check that COSMIC and OncoKB report clean unauthenticated status
+    assert len(ann["sources"]) >= 1
     sources = {s["source"]: s for s in ann["sources"]}
     assert "ClinVar" in sources
-    assert "COSMIC" in sources
-    assert "OncoKB" in sources
-    assert "detail" in sources["COSMIC"]
-    assert sources["OncoKB"]["found"] is False
 
-# --- 5. Job Creation and Pipeline End-to-End ---
+# --- 5. Live Submission Validation & Precomputed Persistence ---
 
-def test_job_submission_and_persistence(client):
+def test_live_submission_requires_real_inputs(client):
     res = client.post("/api/analysis", json={
         "genome_build": "GRCh38",
-        "max_candidates": 3,
         "decision_threshold": 0.4485
     })
-    assert res.status_code == 201
+    assert res.status_code == 400
     data = res.get_json()
-    job_id = data["job_id"]
-    assert job_id is not None
-
-    # Retrieve status
-    status_res = client.get(f"/api/analysis/{job_id}")
-    assert status_res.status_code == 200
-    job_info = status_res.get_json()["job"]
-    assert job_info["id"] == job_id
-    assert job_info["status"] in ["queued", "running", "completed"]
+    assert "error" in data
 
 def test_dashboard_metrics(client):
     res = client.get("/api/dashboard")

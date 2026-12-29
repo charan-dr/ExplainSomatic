@@ -1,4 +1,6 @@
 import logging
+import os
+import time
 import requests
 from backend.app.config import Config
 
@@ -7,70 +9,72 @@ logger = logging.getLogger(__name__)
 CLINVAR_ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 CLINVAR_ESUMMARY = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
 
-from backend.app.services.cosmic_service import COSMICSignatureService
-from backend.app.services.gnomad_service import GnomadFilterService
-from backend.app.services.tcga_service import TCGAEvaluationService
 
 class AnnotationService:
+    _health_cache = {"ts": 0.0, "result": None}
+    _HEALTH_TTL_SEC = 60.0
+
     @classmethod
-    def annotate_variant(cls, chrom: str, pos_1based: int, ref: str, alt: str, genome_build: str = "GRCh38", context_seq: str = None) -> dict:
+    def check_clinvar_health(cls, force: bool = False) -> dict:
+        now = time.monotonic()
+        if not force and cls._health_cache["result"] is not None and (now - cls._health_cache["ts"]) < cls._HEALTH_TTL_SEC:
+            return cls._health_cache["result"]
+
+        if os.environ.get("EXPLAINSOMATIC_OFFLINE", "0") == "1":
+            res = {
+                "online": False,
+                "status": "offline",
+                "status_text": "ClinVar: offline (cached results only)",
+            }
+            cls._health_cache = {"ts": now, "result": res}
+            return res
+
+        try:
+            r = requests.get(
+                CLINVAR_ESEARCH,
+                params={"db": "clinvar", "term": "TP53[gene]", "retmax": "0", "retmode": "json"},
+                timeout=1.5,
+            )
+            r.raise_for_status()
+            res = {
+                "online": True,
+                "status": "online",
+                "status_text": "ClinVar: online (NCBI E-utilities)",
+            }
+        except Exception:
+            res = {
+                "online": False,
+                "status": "offline",
+                "status_text": "ClinVar: offline (cached results only)",
+            }
+
+        cls._health_cache = {"ts": now, "result": res}
+        return res
+
+    @classmethod
+    def annotate_variant(cls, chrom: str, pos_1based: int, ref: str, alt: str,
+                         genome_build: str = "GRCh38", offline: bool = False) -> dict:
         """
-        Queries ClinVar and surfaces status of all 5 project benchmark datasets:
-          1. ClinVar Live Query (Pathogenicity)
-          2. COSMIC SBS Mutational Signatures (Etiology)
-          3. gnomAD v4 South Asian Filter (Tumour-Only Germline Filter)
-          4. TCGA Pan-Cancer Generalisation Hotspots
-          5. OncoKB Status (academic/commercial token)
+        Retrieves ClinVar annotations (when online) without placeholder rows.
+        Never invents cached clinical calls.
         """
         sources = []
         any_flagged = False
 
-        # 1. ClinVar Live Query
-        clinvar_result = cls._query_clinvar(chrom, pos_1based, ref, alt, genome_build=genome_build)
+        if offline:
+            clinvar_result = {
+                "source": "ClinVar",
+                "found": False,
+                "summary": "Cached results only",
+                "detail": {"assembly": genome_build, "offline": True},
+                "error": ""
+            }
+        else:
+            clinvar_result = cls._query_clinvar(chrom, pos_1based, ref, alt, genome_build=genome_build)
+            if clinvar_result.get("found"):
+                any_flagged = True
+
         sources.append(clinvar_result)
-        if clinvar_result.get("found"):
-            any_flagged = True
-
-        # 2. COSMIC SBS Mutational Signature Attribution (PESITM Dataset #5)
-        cosmic_attrib = COSMICSignatureService.attribute_variant(ref, alt, context_seq)
-        top_sigs = cosmic_attrib.get("top_candidate_signatures", [])
-        top_sig_str = ", ".join([f"{s['signature']} ({s['proposed_mechanism']})" for s in top_sigs[:2]]) if top_sigs else "No high-confidence signature match"
-        sources.append({
-            "source": "COSMIC",
-            "found": len(top_sigs) > 0,
-            "summary": f"Context {cosmic_attrib.get('trinucleotide_context')}: {top_sig_str}",
-            "detail": cosmic_attrib,
-            "error": ""
-        })
-
-        # 3. gnomAD v4 South Asian Germline Filter (PESITM Dataset #3, Objective 2)
-        gnomad_res = GnomadFilterService.filter_variant(chrom, pos_1based, ref, alt)
-        sources.append({
-            "source": "gnomAD v4 (South Asian subset)",
-            "found": gnomad_res.get("is_germline_filtered", False),
-            "summary": gnomad_res.get("summary"),
-            "detail": gnomad_res,
-            "error": ""
-        })
-
-        # 4. TCGA Multi-Cancer Generalisation Hotspots (PESITM Dataset #2)
-        tcga_res = TCGAEvaluationService.evaluate_variant_recurrent_hotspots(chrom=chrom, pos=pos_1based)
-        sources.append({
-            "source": "TCGA Multi-Cancer MAF",
-            "found": len(tcga_res.get("tcga_matches", [])) > 0,
-            "summary": tcga_res.get("cross_cancer_generalisation"),
-            "detail": tcga_res,
-            "error": ""
-        })
-
-        # 5. OncoKB Status (Documented stub)
-        sources.append({
-            "source": "OncoKB",
-            "found": False,
-            "summary": "OncoKB requires academic/commercial API token.",
-            "detail": {},
-            "error": "Awaiting external credential configuration"
-        })
 
         return {
             "chrom": chrom,
@@ -85,7 +89,6 @@ class AnnotationService:
     @classmethod
     def _query_clinvar(cls, chrom: str, pos: int, ref: str, alt: str, genome_build: str = "GRCh38") -> dict:
         chrom_num = chrom.replace("chr", "")
-        # Use appropriate NCBI field for assembly
         chrpos_field = "chrpos38" if "38" in genome_build else "chrpos37"
         term = f"{chrom_num}[chr] AND {pos}[{chrpos_field}] AND {ref}[allele] AND {alt}[allele]"
 
@@ -102,12 +105,11 @@ class AnnotationService:
                 return {
                     "source": "ClinVar",
                     "found": False,
-                    "summary": f"Not found in ClinVar ({genome_build}).",
+                    "summary": "Not found in ClinVar",
                     "detail": {"term": term, "assembly": genome_build},
                     "error": ""
                 }
 
-            # Fetch summary
             r2 = requests.get(
                 CLINVAR_ESUMMARY,
                 params={"db": "clinvar", "id": id_list[0], "retmode": "json"},
@@ -137,7 +139,7 @@ class AnnotationService:
             return {
                 "source": "ClinVar",
                 "found": False,
-                "summary": "ClinVar lookup timed out or failed.",
+                "summary": "Offline (cached results only)",
                 "detail": {"term": term, "assembly": genome_build},
                 "error": str(e)
             }

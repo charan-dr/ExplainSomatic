@@ -1,56 +1,43 @@
 # ExplainSomatic Implementation Status & Verification Matrix
 
-**Last Audit:** 2026-10-14  
 **Platform Version:** 1.0.0  
+**Scope:** SEQC2 HCC1395 Chromosome 21 Research Prototype
 
 ---
 
 ## 1. Feature Implementation Matrix
 
-| Requirement / Module | Target Objective | Implementation File(s) | Status | Verification & Evidence |
+| Module / Capability | Target Objective | Primary Files | Status | Notes & Verified Evidence |
 |---|---|---|---|---|
-| **Dual-stream CNN-Transformer Model** | Objective 1 | `core/models.py`, `backend/app/services/checkpoint_service.py` | **Implemented & Verified** | 100/100 state dictionary keys match `ExplainSomaticModel(transformer_layers=6)`. Synthetic inference verified. |
-| **Safe Checkpoint Inspection** | Foundation | `backend/app/services/checkpoint_service.py` | **Implemented & Verified** | Verified with `torch.load(weights_only=True)`. SHA-256: `1ec14faac3...`. Shape checks passed. |
-| **Calibrated Threshold Cutoff** | Objectives 1 & 3 | `core/variant_caller.py`, `backend/app/services/checkpoint_service.py` | **Implemented & Verified** | Cutoff `0.4485` extracted from `best.pt`. Calibrated against recall floor $\ge 0.50$. |
-| **Grad-CAM Feature Attribution** | Objective 3 | `core/gradcam.py`, `backend/app/services/objective1_adapter.py` | **Implemented & Verified** | Produces $(64 \times 21)$ pileup heatmap. Target class handling bug fixed (score = $\pm \text{logit}$). |
-| **Sequence Cross-Attention** | Objectives 1 & 3 | `core/explain.py`, `frontend/src/components/ContextAttentionPlot.tsx` | **Implemented & Verified** | Extracts 301-bp attention curve from `model.fusion.last_attn_weights` and top-5 offset ranks. |
-| **ALT Allele Consensus Resolver** | Objective 3 | `core/allele_resolver.py` | **Implemented & Verified** | Majority vote non-ref base resolution from BAM reads; flags multiallelic sites. |
-| **NCBI ClinVar Annotation** | Objective 3 | `backend/app/services/annotation_service.py`, `core/annotate.py` | **Implemented & Verified** | Live E-utilities query with assembly awareness (GRCh38 `chrpos38` default, GRCh37 `chrpos37`). |
-| **COSMIC & OncoKB Integration** | Objective 3 | `backend/app/services/annotation_service.py`, `core/annotate.py` | **Stubbed (Documented)** | Truthfully marked as awaiting external API licensing/credentials. |
-| **gnomAD South Asian Filter** | Objective 2 | `backend/app/services/objective2_adapter.py` | **Reserved** | Part of reserved Objective 2. Truthfully marked as awaiting implementation. |
-| **Tumour-Only Calling Model** | Objective 2 | `backend/app/services/objective2_adapter.py`, `frontend/src/pages/Objective2Workspace.tsx` | **Reserved (Not Configured)** | Clean interface returning `status: not_configured`. No fabricated weights. |
-| **Persistent SQLite Job Manager** | Backend | `backend/app/models/database.py`, `backend/app/services/job_service.py` | **Implemented & Verified** | 8 real pipeline stages tracked persistently; survived refresh; background worker pool. |
-| **Interactive Clinical Heatmap** | Frontend | `frontend/src/components/PileupHeatmap.tsx` | **Implemented & Verified** | React heatmap displaying $64 \times 21$ grid with interactive hover inspection of reads and offsets. |
-| **12-Page Clinical Dashboard** | Frontend | `frontend/src/pages/*` | **Implemented & Verified** | All 12 views implemented in clean, light medical theme with responsive layout. |
-| **HTML / PDF Clinical Reports** | Objective 3 | `backend/app/services/report_service.py`, `frontend/src/pages/Reports.tsx` | **Implemented & Verified** | Two-page report rendering with embedded Grad-CAM PNGs and prominent research disclaimers. |
-| **Cross-Platform Pysam Shim** | Infrastructure | `backend/app/utils/pysam_compat.py` | **Implemented & Verified** | Runs on Windows without native C-extension, and uses native `pysam` on Linux/Docker. |
+| **Dual-stream CNN-Transformer** | Objective 1 | `core/models.py`, `backend/app/services/checkpoint_service.py` | **Implemented & Verified** | 100/100 state dict keys match `ExplainSomaticModel(transformer_layers=6)` loaded from `data/checkpoints/best.pt` (`weights_only=True`, SHA-256 verified). |
+| **Precomputed SEQC2 Chr21 Run** | Objectives 1 & 3 | `scripts/precompute_chr21.py`, `data/precomputed/chr21_run.json`, `backend/app/services/precomputed_service.py` | **Implemented & Verified** | Real execution in WSL with native `pysam` over chr21 HC BAM, GRCh38 FASTA, High-Confidence BED, and truth VCF. 200 test-split candidates (all 65 TPs + 135 random negatives) stored with `64x21` Grad-CAM and `301`-bp attention profiles. |
+| **Truth-Label Metrics** | Foundation | `backend/app/models/database.py`, `backend/app/repositories/job_repository.py` | **Implemented & Verified** | Computes TP/FP/TN/FN, precision, recall, F1, and low-VAF (`<5%`) counts directly from stored `truth_label` rows without adjustment. |
+| **Objective 3 Reporting & Explainability** | Objective 3 | `core/variant_caller.py`, `core/allele_resolver.py`, `core/explain.py`, `backend/app/services/report_service.py` | **Implemented & Verified** | Renders HTML research reports showing dataset (`SEQC2 HCC1395, chr21`), checkpoint (`best.pt`), truth metrics, and RUO notice. |
+| **ClinVar Annotation** | Objective 3 | `backend/app/services/annotation_service.py` | **Optional Online Query** | Queries NCBI E-utilities when online; skips or reports unavailable cleanly in offline mode without fabricated entries. |
+| **COSMIC & OncoKB** | Objective 3 | `backend/app/services/annotation_service.py` | **Not Configured** | Documented stubs requiring external API tokens. |
+| **Population Filter (gnomAD)** | Objective 2 | `backend/app/services/gnomad_service.py`, `frontend/src/pages/Objective2Workspace.tsx`, `frontend/src/pages/DatasetInfo.tsx` | **Not Yet Integrated** | Returns `status: not_integrated` and shows nothing invented. |
+| **Tumour-Only Low-VAF Calling** | Objective 2 | `backend/app/services/objective2_adapter.py` | **Not Configured** | Returns `status: not_configured` with `is_ready: false`. |
+| **Live BAM/FASTA Job Submission** | Backend | `backend/app/services/job_service.py` | **Requires Native `pysam`** | Live alignment scanning requires Linux/WSL/Docker with native `pysam` and indexed BAM + FASTA inputs; returns explicit 400 error if missing. |
 
 ---
 
-## 2. Definition of Done Checklist
+## 2. Observed Chromosome 21 Pilot Benchmarks
 
-- [x] **Frontend starts:** Built with Vite and TypeScript without compilation errors (`dist/` verified).
-- [x] **Backend starts:** Flask factory initializes SQLite WAL database and registers REST routes.
-- [x] **Frontend communicates with backend:** Axios client configured with proxy and CORS handling.
-- [x] **Health and system-status return real data:** `/api/health` and `/api/system/status` verified.
-- [x] **Jobs created and persisted:** SQLite tables `analysis_jobs`, `variant_results`, `job_artifacts` active.
-- [x] **Supplied checkpoint inspected & documented:** `best.pt.zip` verified; `CHECKPOINT_COMPATIBILITY.md` generated.
-- [x] **Compatible checkpoint inference works:** Dual-stream forward pass runs with calibrated threshold `0.4485`.
-- [x] **Objective 3 invokes actual pipeline:** `pipeline.py`, `variant_caller.py`, `allele_resolver.py`, `explain.py`, `annotate.py`, `report.py` integrated.
-- [x] **Objective 2 remains isolated & not configured:** Dedicated adapter truthfully returns `status: not_configured`.
-- [x] **Automated tests pass:** 13 unit tests (`backend/tests/test_api.py`) and full end-to-end integration test (`backend/tests/test_e2e.py`) pass.
-- [x] **Source files preserved:** All 19 files from original archives preserved in `core/`.
+No benchmark accuracy is claimed beyond the observed chromosome 21 pilot evaluations of `best.pt`:
+
+1. **`best.pt` Stored Validation Calibration (chr21 validation split, `n = 28,696`):**
+   - Calibrated threshold: `0.4485` (floor `recall >= 0.50`)
+   - Recall: `0.5000` (`n_high_vaf = 96`, `n_low_vaf = 0`, `low_vaf_recall = NaN`)
+   - Precision: `0.0196`, F1: `0.0378`
+2. **Precomputed Real Test-Split Sample (`data/precomputed/chr21_run.json`, `n = 200` candidates: all `65` test TPs + `135` randomly sampled negatives):**
+   - `TP = 33`, `FP = 10`, `TN = 125`, `FN = 32`
+   - Recall: `0.5077` (`33 / 65`)
+   - Precision on sampled 65:135 subset: `0.7674` (`33 / 43`)
+   - F1 on sampled subset: `0.6111`
+   - Low-VAF (`< 5%`): `50` observed candidate sites (`1` truth positive in test split; `0` called by `best.pt`)
 
 ---
 
-## 3. Known Limitations & Remaining Scientific Work
+## 3. Clinical Research Disclaimer
 
-1. **Chromosome 21 Prototyping:**
-   - The checkpoint was trained solely on chromosome 21 data.
-   - Low-VAF mutation recall could not be validated because the chr21 benchmark contains zero low-VAF true positives in the validation split. Multi-chromosome training is required.
-2. **Class Imbalance & Precision:**
-   - At the 50% recall floor, validation precision on chr21 is ~1.96%. Clinical interpretation must always inspect Grad-CAM pileup evidence and matched annotations.
-3. **External Credentials:**
-   - COSMIC (v99) and OncoKB APIs require institutional licensing and API tokens before live queries can be executed.
-4. **Clinical Research Notice:**
-   - ExplainSomatic is an investigational software platform for research and development. It is not an in vitro diagnostic (IVD) medical device.
+**FOR RESEARCH USE ONLY (RUO).** ExplainSomatic is not a validated clinical diagnostic test. All outputs require expert molecular pathology review.

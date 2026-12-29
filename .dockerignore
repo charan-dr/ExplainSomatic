@@ -1,0 +1,34 @@
+# Git & local caches
+.git
+.gitignore
+.pytest_cache
+__pycache__
+*.pyc
+.env
+.env.local
+
+# Node modules & local build outputs (rebuilt inside Stage 1)
+frontend/node_modules
+frontend/dist
+
+# Large archives, LaTeX/PDF reports, and local temporary runtime files
+*.zip
+*.tar.gz
+*.pdf
+*.tex
+figures/
+report_sections/
+assemble_report.py
+build_full_report.py
+generate_major_report.py
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/seqc2_truth.vcf.gz
+data/uploads/temp
+data/uploads/inspect_temp
+data/uploads/demo_runs
+data/outputs/*
+!data/outputs/.gitkeep
+data/checkpoints/*.zip
+data/checkpoints/.extracted
